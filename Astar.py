@@ -1,0 +1,84 @@
+import math
+
+from provinces import provinces
+from graph import graph
+
+def heuristic(province, destination):
+    lat1, lon1 = provinces[province]
+    lat2, lon2 = provinces[destination]
+
+    lat1 = math.radians(lat1)
+    lon1 = math.radians(lon1)
+    lat2 = math.radians(lat2)
+    lon2 = math.radians(lon2)
+
+    latitude_difference = lat2 - lat1
+    longitude_difference = lon2 - lon1
+
+    a = (
+        math.sin(latitude_difference / 2) ** 2
+        + math.cos(lat1)
+        * math.cos(lat2)
+        * math.sin(longitude_difference / 2) ** 2
+
+    )
+
+    c = 2 * math.atan2(
+        math.sqrt(a),
+        math.sqrt(1 - a)
+    )
+
+    earth_radius = 6371
+
+    return earth_radius * c
+
+def a_star(start, destination):
+    open_set = [start]
+
+    came_from = {}
+
+    g_score = {province:float("inf") for province in provinces}
+    g_score[start] = 0
+
+    f_score = {province:float("inf") for province in provinces}
+    f_score[start] = heuristic(start, destination)
+
+    while open_set:
+        current = min(
+            open_set,
+            key=lambda province: f_score[province]
+        )
+
+        if current == destination:
+            path = [current]
+
+            while current in came_from:
+                current = came_from[current]
+                path.append(current)
+
+            path.reverse()
+
+            return path, g_score[destination]
+
+        open_set.remove(current)
+
+        for neighbor in graph.neighbors(current):
+            distance = graph[current][neighbor]["weight"]
+
+            tentative_g_score = g_score[current] + distance
+
+            if tentative_g_score < g_score[neighbor]:
+                came_from[neighbor] = current
+
+                g_score[neighbor] = tentative_g_score
+
+                f_score[neighbor] = (
+                        tentative_g_score
+                        + heuristic(neighbor, destination)
+                )
+
+                if neighbor not in open_set:
+                    open_set.append(neighbor)
+
+
+    return None, None
