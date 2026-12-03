@@ -1,8 +1,11 @@
 import streamlit as st
+
 from provinces import provinces
-from streamlit_folium import st_folium
-from map_utils import create_map
+from map_utils import create_graph_map
 from Astar import a_star
+
+from map_utils_folium import create_map
+from streamlit_folium import st_folium
 
 
 
@@ -39,22 +42,34 @@ if st.button("Find Best Route"):
                 destination_province
         )
 
-        if path:
-           st.success("Best Route Found!")
+        st.session_state.path = path
+        st.session_state.distance = distance
 
-           st.write("Route: ")
-           st.write(" -> ".join(path))
+if st.session_state.path:
+        st.success("Best Route Found!")
 
-           st.write(f"Total distance: {distance} km")
+        st.write("Route:")
+        st.write(" -> ".join(st.session_state.path))
 
-        else:
-           st.error("No route found")
+        st.write(
+                f"Total distance: {st.session_state.distance} km"
+        )
+graph_map = create_graph_map(
+        st.session_state.path,
+        start_province,
+        destination_province
+)
 
+st.pyplot(graph_map)
 
-dominican_map = create_map(st.session_state.path)
+st.subheader("Real Map View")
+
+real_map = create_map(
+        st.session_state.path
+)
 
 st_folium(
-        dominican_map,
+        real_map,
         width=1000,
-        height=600
+        height=500,
 )
