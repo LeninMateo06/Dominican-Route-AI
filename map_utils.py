@@ -5,10 +5,15 @@ import networkx as nx
 from matplotlib.patches import Polygon
 from provinces import provinces
 from graph import graph
-from matplotlib.lines import Line2D
 
 
-def create_graph_map(path=None, start=None, destination=None):
+
+def create_graph_map(
+        path=None,
+        start=None,
+        destination=None,
+        explored_nodes=None
+    ):
     fig, ax = plt.subplots(figsize=(12, 7))
 
     # Load Dominican Republic GeoJSON
@@ -60,15 +65,26 @@ def create_graph_map(path=None, start=None, destination=None):
     )
 
     # Normal nodes (all except start and destination)
-    normal_nodes = list(graph.nodes())
+    explored_nodes = explored_nodes or []
 
-    if start in normal_nodes:
-        normal_nodes.remove(start)
+    normal_nodes = [
+        node
+        for node in graph.nodes()
+        if node != start
+           and node != destination
+           and node not in explored_nodes
+    ]
 
-    if destination in normal_nodes:
-        normal_nodes.remove(destination)
+    explored_only = [
+        node
+        for node in explored_nodes
+        if node != start
+           and node != destination
+    ]
+
 
     # Draw normal province nodes
+
     nx.draw_networkx_nodes(
         graph,
         positions,
@@ -79,6 +95,19 @@ def create_graph_map(path=None, start=None, destination=None):
         edgecolors="#0ea5e9",
         linewidths=2
     )
+
+    # Draw explored nodes
+    if explored_only:
+        nx.draw_networkx_nodes(
+            graph,
+            positions,
+            nodelist=explored_only,
+            ax=ax,
+            node_size=220,
+            node_color="#facc15",
+            edgecolors="white",
+            linewidths=2
+        )
 
     # Draw start node
     if start:
