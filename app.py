@@ -9,6 +9,7 @@ from map_utils_folium import create_map
 from streamlit_folium import st_folium
 
 
+
 # ==================================================
 # PAGE TITLE
 # ==================================================
@@ -184,53 +185,54 @@ if st.session_state.searched:
                 st.write(
                         " -> ".join(st.session_state.path)
                 )
+                col1, col2, col3 = st.columns(3)
 
-                st.write(
-                        f"Estimated distance: "
-                        f"{st.session_state.distance} km"
-                )
+                with col1:
+                        st.metric(
+                                "Estimated Distance",
+                                f"{st.session_state.distance} km"
+                        )
 
-                if st.session_state.route_cost is not None:
-
-                        st.write(
-                                f"Traffic-adjusted route cost: "
+                with col2:
+                        st.metric(
+                                "Route Cost",
                                 f"{st.session_state.route_cost:.1f}"
                         )
 
-                if st.session_state.explored_nodes is not None:
-
-                        st.write(
-                                f"Provinces explored by A*: "
-                                f"{len(st.session_state.explored_nodes)}"
+                with col3:
+                        st.metric(
+                                "A* Nodes Explored",
+                                len(st.session_state.explored_nodes)
                         )
 
-                st.subheader("Route Details")
+                with st.expander("Route Details"):
 
-                for i in range(len(st.session_state.path) - 1):
+                        for i in range(len(st.session_state.path) - 1):
+                                province1 = st.session_state.path[i]
+                                province2 = st.session_state.path[i + 1]
 
-                        province1 = st.session_state.path[i]
-                        province2 = st.session_state.path[i + 1]
+                                road_data = graph[province1][province2]
 
-                        road_data = graph[province1][province2]
+                                st.write(
+                                        f"**{province1} → {province2}**"
+                                )
 
-                        st.write(
-                                f"{province1} → {province2}"
-                        )
+                                st.write(
+                                        f"Road: {road_data['road_name']}"
+                                )
 
-                        st.write(
-                                f"Road: {road_data['road_name']}"
-                        )
+                                st.write(
+                                        f"Type: {road_data['road_type'].title()}"
+                                )
 
-                        st.write(
-                                f"Type: {road_data['road_type']}"
-                        )
+                                st.write(
+                                        f"Estimated segment distance: "
+                                        f"{road_data['distance']} km"
+                                )
 
-                        st.write(
-                                f"Estimated segment distance: "
-                                f"{road_data['distance']} km"
-                        )
+                                st.divider()
 
-                        st.write("---")
+
 
         else:
 
