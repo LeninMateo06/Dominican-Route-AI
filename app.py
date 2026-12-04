@@ -4,7 +4,6 @@ from provinces import provinces
 from map_utils import create_graph_map
 from Astar import a_star
 from graph import graph
-
 from map_utils_folium import create_map
 from streamlit_folium import st_folium
 from travel_time import calculate_travel_time, format_travel_time
