@@ -13,11 +13,22 @@ def create_graph_map(
         path=None,
         start=None,
         destination=None,
-        explored_nodes=None
+        explored_nodes=None,
+        show_network=False,
+        closed_roads=None,
+        traffic_roads=None
 ):
+
     fig, ax = plt.subplots(figsize=(12, 7))
 
-    # Load Dominican Republic GeoJSON
+    closed_roads = closed_roads or []
+    traffic_roads = traffic_roads or {}
+    explored_nodes = explored_nodes or []
+
+    # ==================================================
+    # LOAD DOMINICAN REPUBLIC MAP
+    # ==================================================
+
     with open(
             "dominican_republic.geojson",
             "r",
@@ -27,7 +38,6 @@ def create_graph_map(
 
     geometry = country_data["features"][0]["geometry"]
 
-    # Support both Polygon and MultiPolygon
     if geometry["type"] == "Polygon":
         polygons = [geometry["coordinates"]]
 
@@ -53,7 +63,10 @@ def create_graph_map(
 
         ax.add_patch(polygon)
 
-    # Create graph positions using latitude and longitude
+    # ==================================================
+    # GRAPH POSITIONS
+    # ==================================================
+
     positions = {}
 
     for province, coordinates in provinces.items():
@@ -65,29 +78,165 @@ def create_graph_map(
             latitude
         )
 
-    # Draw normal road connections
-    nx.draw_networkx_edges(
-        graph,
-        positions,
-        ax=ax,
-        width=2,
-        alpha=0.35,
-        edge_color="#7dd3fc"
-    )
+    # ==================================================
+    # ROAD CONDITIONS
+    # ==================================================
 
-    # If no explored nodes exist yet, use empty list
-    explored_nodes = explored_nodes or []
+    normal_edges = []
+    closed_edges = []
+    medium_traffic_edges = []
+    heavy_traffic_edges = []
 
-    # Normal nodes
+    for province1, province2 in graph.edges():
+
+        road = (province1, province2)
+        reverse_road = (province2, province1)
+
+        # Closed roads have priority over traffic
+        if road in closed_roads or reverse_road in closed_roads:
+
+            closed_edges.append(road)
+
+        else:
+
+            multiplier = traffic_roads.get(
+                road,
+                traffic_roads.get(reverse_road, 1.0)
+            )
+
+            if multiplier >= 1.7:
+
+                heavy_traffic_edges.append(road)
+
+            elif multiplier > 1.0:
+
+                medium_traffic_edges.append(road)
+
+            else:
+
+                normal_edges.append(road)
+
+    # ==================================================
+    # NETWORK VISIBILITY
+    # ==================================================
+
+    if show_network:
+
+        visible_nodes = list(graph.nodes())
+
+        # Draw normal roads
+        nx.draw_networkx_edges(
+            graph,
+            positions,
+            edgelist=normal_edges,
+            ax=ax,
+            width=2,
+            alpha=0.35,
+            edge_color="#7dd3fc"
+        )
+
+        # Draw medium traffic roads
+        nx.draw_networkx_edges(
+            graph,
+            positions,
+            edgelist=medium_traffic_edges,
+            ax=ax,
+            width=4,
+            edge_color="#facc15"
+        )
+
+        # Draw heavy traffic roads
+        nx.draw_networkx_edges(
+            graph,
+            positions,
+            edgelist=heavy_traffic_edges,
+            ax=ax,
+            width=4,
+            edge_color="#f97316"
+        )
+
+        # Draw closed roads
+        nx.draw_networkx_edges(
+            graph,
+            positions,
+            edgelist=closed_edges,
+            ax=ax,
+            width=4,
+            edge_color="#ef4444",
+            style="dashed"
+        )
+
+    else:
+
+        visible_nodes = list(path or [])
+
+        if start and start not in visible_nodes:
+            visible_nodes.append(start)
+
+        if destination and destination not in visible_nodes:
+            visible_nodes.append(destination)
+
+        explored_nodes = []
+
+    # ==================================================
+    # BEST ROUTE
+    # ==================================================
+
+    if path:
+
+        for i in range(len(path) - 1):
+
+            province1 = path[i]
+            province2 = path[i + 1]
+
+            road = (province1, province2)
+            reverse_road = (province2, province1)
+
+            multiplier = traffic_roads.get(
+                road,
+                traffic_roads.get(reverse_road, 1.0)
+            )
+
+            # Draw traffic outline around the best route
+            if show_network and multiplier > 1.0:
+
+                if multiplier >= 1.7:
+                    traffic_color = "#f97316"
+
+                else:
+                    traffic_color = "#facc15"
+
+                nx.draw_networkx_edges(
+                    graph,
+                    positions,
+                    edgelist=[road],
+                    ax=ax,
+                    width=8,
+                    edge_color=traffic_color
+                )
+
+            # Draw best route in blue
+            nx.draw_networkx_edges(
+                graph,
+                positions,
+                edgelist=[road],
+                ax=ax,
+                width=4,
+                edge_color="#38bdf8"
+            )
+
+    # ==================================================
+    # PROVINCE NODES
+    # ==================================================
+
     normal_nodes = [
         node
-        for node in graph.nodes()
+        for node in visible_nodes
         if node != start
         and node != destination
         and node not in explored_nodes
     ]
 
-    # Explored nodes except start and destination
     explored_only = [
         node
         for node in explored_nodes
@@ -96,16 +245,18 @@ def create_graph_map(
     ]
 
     # Draw normal province nodes
-    nx.draw_networkx_nodes(
-        graph,
-        positions,
-        nodelist=normal_nodes,
-        ax=ax,
-        node_size=170,
-        node_color="#e2e8f0",
-        edgecolors="#0ea5e9",
-        linewidths=2
-    )
+    if normal_nodes:
+
+        nx.draw_networkx_nodes(
+            graph,
+            positions,
+            nodelist=normal_nodes,
+            ax=ax,
+            node_size=170,
+            node_color="#e2e8f0",
+            edgecolors="#0ea5e9",
+            linewidths=2
+        )
 
     # Draw explored nodes
     if explored_only:
@@ -149,7 +300,10 @@ def create_graph_map(
             linewidths=3
         )
 
-    # Province label positions
+    # ==================================================
+    # PROVINCE LABELS
+    # ==================================================
+
     label_positions = {}
 
     for province, (x, y) in positions.items():
@@ -180,10 +334,14 @@ def create_graph_map(
         positions["Hermanas Mirabal"][1] + 0.08
     )
 
-    # Draw labels
+    # Draw visible province labels
     labels = nx.draw_networkx_labels(
         graph,
         label_positions,
+        labels={
+            node: node
+            for node in visible_nodes
+        },
         ax=ax,
         font_size=6.5,
         font_color="white"
@@ -200,38 +358,16 @@ def create_graph_map(
             )
         )
 
-    # Highlight route found by A*
-    if path:
+    # ==================================================
+    # MAP STYLE
+    # ==================================================
 
-        route_edges = []
-
-        for i in range(len(path) - 1):
-
-            route_edges.append(
-                (
-                    path[i],
-                    path[i + 1]
-                )
-            )
-
-        nx.draw_networkx_edges(
-            graph,
-            positions,
-            edgelist=route_edges,
-            ax=ax,
-            width=4,
-            edge_color="#38bdf8"
-        )
-
-    # Focus on Dominican Republic
     ax.set_xlim(-72.1, -68.2)
     ax.set_ylim(17.4, 20.1)
 
-    # Dark style
     fig.patch.set_facecolor("#0e1117")
     ax.set_facecolor("#0e1117")
 
-    # Map title
     ax.set_title(
         "Dominican Republic Route Network",
         color="white",
@@ -239,7 +375,7 @@ def create_graph_map(
     )
 
     # ==================================================
-    # LEGEND
+    # DYNAMIC LEGEND
     # ==================================================
 
     legend_elements = [
@@ -269,22 +405,60 @@ def create_graph_map(
         Line2D(
             [0],
             [0],
-            marker="o",
-            color="none",
-            markerfacecolor="#facc15",
-            markeredgecolor="white",
-            markersize=8,
-            label="Explored by A*"
-        ),
-
-        Line2D(
-            [0],
-            [0],
             color="#38bdf8",
             linewidth=4,
             label="Best Route"
         )
     ]
+
+    if show_network:
+
+        legend_elements.extend([
+
+            Line2D(
+                [0],
+                [0],
+                marker="o",
+                color="none",
+                markerfacecolor="#facc15",
+                markeredgecolor="white",
+                markersize=8,
+                label="Explored by A*"
+            ),
+
+            Line2D(
+                [0],
+                [0],
+                color="#7dd3fc",
+                linewidth=2,
+                label="Normal Road"
+            ),
+
+            Line2D(
+                [0],
+                [0],
+                color="#facc15",
+                linewidth=4,
+                label="Medium Traffic"
+            ),
+
+            Line2D(
+                [0],
+                [0],
+                color="#f97316",
+                linewidth=4,
+                label="Heavy Traffic"
+            ),
+
+            Line2D(
+                [0],
+                [0],
+                color="#ef4444",
+                linewidth=4,
+                linestyle="--",
+                label="Road Closed"
+            )
+        ])
 
     legend = fig.legend(
         handles=legend_elements,
