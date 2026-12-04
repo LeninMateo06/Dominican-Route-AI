@@ -33,10 +33,18 @@ def heuristic(province, destination):
     return earth_radius * c
 
 
-def a_star(start, destination, closed_roads=None):
+def a_star(
+        start,
+        destination,
+        closed_roads=None,
+        traffic_roads=None
+ ):
 
     if closed_roads is None:
         closed_roads = []
+
+    if traffic_roads is None:
+        traffic_roads = {}
 
     open_set = [start]
 
@@ -84,11 +92,26 @@ def a_star(start, destination, closed_roads=None):
 
             path.reverse()
 
+            route_distance = 0
+
+            for i in range(len(path) - 1):
+                province1 = path[i]
+                province2 = path[i + 1]
+
+                route_distance += graph[
+                    province1
+                ][province2]["distance"]
+
+            route_cost = g_score[destination]
+
             return (
                 path,
-                g_score[destination],
+                route_distance,
+                route_cost,
                 explored_nodes
             )
+
+
 
         open_set.remove(current)
 
@@ -101,6 +124,16 @@ def a_star(start, destination, closed_roads=None):
                 continue
 
             distance = graph[current][neighbor]["weight"]
+
+            traffic_multiplier = 1.0
+
+            if road in traffic_roads:
+                traffic_multiplier = traffic_roads[road]
+
+            elif reverse_road in traffic_roads:
+                traffic_multiplier = traffic_roads[reverse_road]
+
+            distance = distance * traffic_multiplier
 
             tentative_g_score = (
                 g_score[current]
@@ -124,4 +157,4 @@ def a_star(start, destination, closed_roads=None):
                 if neighbor not in open_set:
                     open_set.append(neighbor)
 
-    return None, None, explored_nodes
+    return None, None, None, explored_nodes

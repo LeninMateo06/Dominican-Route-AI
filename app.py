@@ -51,6 +51,12 @@ if "distance" not in st.session_state:
 if "explored_nodes" not in st.session_state:
         st.session_state.explored_nodes = None
 
+if "route_cost" not in st.session_state:
+        st.session_state.route_cost = None
+
+if "searched" not in st.session_state:
+        st.session_state.searched = False
+
 
 # ==================================================
 # ROAD CLOSURES
@@ -92,24 +98,74 @@ selected_closed_roads = st.multiselect(
 
 
 # ==================================================
+# TRAFFIC
+# ==================================================
+
+st.subheader("Traffic")
+
+traffic_road = st.selectbox(
+        "Select road with traffic",
+        [None] + road_options,
+        format_func=lambda road:
+        "No traffic"
+        if road is None
+        else f"{road[0]} → {road[1]} | {road[2]}"
+)
+
+traffic_level = st.selectbox(
+        "Traffic level",
+        [
+                "None",
+                "Medium",
+                "Heavy"
+        ]
+)
+
+traffic_roads = {}
+
+if traffic_road is not None:
+
+        if traffic_level == "Medium":
+                multiplier = 1.3
+
+        elif traffic_level == "Heavy":
+                multiplier = 1.7
+
+        else:
+                multiplier = 1.0
+
+        if multiplier > 1.0:
+                traffic_roads[
+                        (
+                                traffic_road[0],
+                                traffic_road[1]
+                        )
+                ] = multiplier
+
+
+# ==================================================
 # FIND BEST ROUTE
 # ==================================================
 
 if st.button("Find Best Route"):
+
+        st.session_state.searched = True
 
         closed_roads = [
                 (road[0], road[1])
                 for road in selected_closed_roads
         ]
 
-        path, distance, explored_nodes = a_star(
+        path, distance, route_cost, explored_nodes = a_star(
                 start_province,
                 destination_province,
-                closed_roads
+                closed_roads,
+                traffic_roads
         )
 
         st.session_state.path = path
         st.session_state.distance = distance
+        st.session_state.route_cost = route_cost
         st.session_state.explored_nodes = explored_nodes
 
 
@@ -117,26 +173,70 @@ if st.button("Find Best Route"):
 # ROUTE RESULTS
 # ==================================================
 
-if st.session_state.path:
+if st.session_state.searched:
 
-        st.success("Best Route Found!")
+        if st.session_state.path:
 
-        st.write("Route:")
+                st.success("Best Route Found!")
 
-        st.write(
-                " -> ".join(st.session_state.path)
-        )
-
-        st.write(
-                f"Total distance: "
-                f"{st.session_state.distance} km"
-        )
-
-        if st.session_state.explored_nodes is not None:
+                st.write("Route:")
 
                 st.write(
-                        f"Provinces explored by A*: "
-                        f"{len(st.session_state.explored_nodes)}"
+                        " -> ".join(st.session_state.path)
+                )
+
+                st.write(
+                        f"Estimated distance: "
+                        f"{st.session_state.distance} km"
+                )
+
+                if st.session_state.route_cost is not None:
+
+                        st.write(
+                                f"Traffic-adjusted route cost: "
+                                f"{st.session_state.route_cost:.1f}"
+                        )
+
+                if st.session_state.explored_nodes is not None:
+
+                        st.write(
+                                f"Provinces explored by A*: "
+                                f"{len(st.session_state.explored_nodes)}"
+                        )
+
+                st.subheader("Route Details")
+
+                for i in range(len(st.session_state.path) - 1):
+
+                        province1 = st.session_state.path[i]
+                        province2 = st.session_state.path[i + 1]
+
+                        road_data = graph[province1][province2]
+
+                        st.write(
+                                f"{province1} → {province2}"
+                        )
+
+                        st.write(
+                                f"Road: {road_data['road_name']}"
+                        )
+
+                        st.write(
+                                f"Type: {road_data['road_type']}"
+                        )
+
+                        st.write(
+                                f"Estimated segment distance: "
+                                f"{road_data['distance']} km"
+                        )
+
+                        st.write("---")
+
+        else:
+
+                st.error(
+                        "No route available. "
+                        "Please change the road closures and try again."
                 )
 
 
