@@ -8,22 +8,59 @@ from graph import graph
 from map_utils_folium import create_map
 from streamlit_folium import st_folium
 from travel_time import calculate_travel_time, format_travel_time
+from directions import generate_directions
 
+
+# ==================================================
+# RESET ROUTE
+# ==================================================
+
+def reset_route():
+
+        for key in list(st.session_state.keys()):
+                del st.session_state[key]
+
+        st.session_state.start_selection = None
+        st.session_state.destination_selection = None
 
 # ==================================================
 # PAGE TITLE
 # ==================================================
 
 st.set_page_config(
-        page_title="Dominican Route AI",
+        page_title="Dominican GPS",
         page_icon="🇩🇴",
         layout="centered"
 )
 
-st.title("🇩🇴 Dominican Route AI")
+# Custom background style
+st.markdown(
+        """
+        <style>
+
+        .stApp {
+            background: linear-gradient(
+                145deg,
+                #081426 0%,
+                #10243D 55%,
+                #081426 100%
+            );
+        }
+
+        [data-testid="stHeader"] {
+            background: transparent;
+        }
+
+        </style>
+        """,
+        unsafe_allow_html=True
+)
+
+st.title("🇩🇴 Dominican GPS")
 
 st.write(
-        "Your intelligent way around the Dominican Republic."
+        "Getting there shouldn't be complicated. "
+        "Your destination is just two steps away."
 )
 
 st.caption("Powered by A* Search Algorithm")
@@ -43,14 +80,16 @@ start_province = st.selectbox(
         "Starting Province",
         provinces_names,
         index=None,
-        placeholder="Select your starting province"
+        placeholder="Select your starting province",
+        key="start_selection"
 )
 
 destination_province = st.selectbox(
         "Destination Province",
         provinces_names,
         index=None,
-        placeholder="Select your destination province"
+        placeholder="Select your destination province",
+        key="destination_selection"
 )
 
 
@@ -169,16 +208,36 @@ if traffic_road is not None:
 
 
 # ==================================================
+# ROUTE BUTTONS
+# ==================================================
+
+button_col1, button_col2 = st.columns(2)
+
+with button_col1:
+
+        find_route = st.button(
+                "🧭 Find Best Route",
+                disabled=(
+                        start_province is None
+                        or destination_province is None
+                ),
+                use_container_width=True
+        )
+
+with button_col2:
+
+        st.button(
+                "🔄 Reset Route",
+                on_click=reset_route,
+                use_container_width=True
+        )
+
+
+# ==================================================
 # FIND BEST ROUTE
 # ==================================================
 
-if st.button(
-        "Find Best Route",
-        disabled=(
-                start_province is None
-                or destination_province is None
-        )
-):
+if find_route:
 
         st.session_state.searched = True
 
@@ -200,7 +259,7 @@ if st.button(
         st.session_state.route_cost = route_cost
         st.session_state.explored_nodes = explored_nodes
 
-        # Save road conditions for map visualization
+        # Save road conditions
         st.session_state.closed_roads = closed_roads
         st.session_state.traffic_roads = traffic_roads
 
@@ -271,36 +330,101 @@ if st.session_state.searched:
                                 len(st.session_state.explored_nodes)
                         )
 
-                # Detailed route information
-                with st.expander("Route Details"):
+                # ==================================================
+                # DRIVING INSTRUCTIONS
+                # ==================================================
 
-                        for i in range(
-                                len(st.session_state.path) - 1
-                        ):
+                with st.expander("🧭 Driving Instructions"):
 
-                                province1 = st.session_state.path[i]
-                                province2 = st.session_state.path[i + 1]
+                        directions = generate_directions(
+                                st.session_state.path,
+                                st.session_state.traffic_roads
+                        )
 
-                                road_data = graph[province1][province2]
+                        route_start = st.session_state.path[0]
+                        route_destination = st.session_state.path[-1]
 
-                                st.write(
-                                        f"**{province1} → {province2}**"
+                        st.caption(
+                                "Estimated province-to-province directions"
+                        )
+
+                        # Same starting point and destination
+                        if len(st.session_state.path) == 1:
+
+                                st.success(
+                                        f"📍 You are already in "
+                                        f"{route_destination}."
                                 )
 
-                                st.write(
-                                        f"Road: {road_data['road_name']}"
+                        else:
+
+                                # Starting point
+                                st.markdown(
+                                        f"### 🟢 Depart from {route_start}"
                                 )
 
-                                st.write(
-                                        f"Type: {road_data['road_type'].title()}"
-                                )
-
-                                st.write(
-                                        f"Estimated segment distance: "
-                                        f"{road_data['distance']} km"
-                                )
+                                st.caption("Starting point")
 
                                 st.divider()
+
+                                # Display each driving instruction
+                                for instruction in directions:
+
+                                        step = instruction["step"]
+                                        destination = instruction["destination"]
+                                        road_name = instruction["road_name"]
+                                        road_type = instruction["road_type"]
+                                        distance = instruction["distance"]
+                                        travel_time = instruction["travel_time"]
+                                        traffic = instruction["traffic"]
+
+                                        st.markdown(
+                                                f"**{step}. ⬆️ Continue toward "
+                                                f"{destination}**"
+                                        )
+
+                                        st.write(
+                                                f"🛣️ Road: {road_name}"
+                                        )
+
+                                        st.caption(
+                                                f"Road type: {road_type.title()}"
+                                        )
+
+                                        st.write(
+                                                f"📏 {distance} km  |  "
+                                                f"⏱️ {travel_time}"
+                                        )
+
+                                        # Traffic information
+                                        if traffic == "Heavy Traffic":
+
+                                                st.warning(
+                                                        "🟠 Heavy Traffic"
+                                                )
+
+                                        elif traffic == "Medium Traffic":
+
+                                                st.warning(
+                                                        "🟡 Medium Traffic"
+                                                )
+
+                                        else:
+
+                                                st.caption(
+                                                        "🟢 No simulated traffic"
+                                                )
+
+                                        st.divider()
+
+                                # Final destination
+                                st.markdown(
+                                        f"### 🔴 Arrive in {route_destination}"
+                                )
+
+                                st.success(
+                                        "🏁 End of planned route"
+                                )
 
         else:
 
@@ -350,6 +474,8 @@ real_map = create_map(
 
 st_folium(
         real_map,
-        width=1000,
-        height=500
+        key="dominican_real_map",
+        height=500,
+        use_container_width=True,
+        returned_objects=[]
 )
